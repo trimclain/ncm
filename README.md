@@ -26,6 +26,8 @@ There are several option available with NCM:
 | ------------------------------------------------ | ------------------------------------------------------------------- |
 | `h, help, --help`                                | Show the help message                                               |
 | `v, version, -v`                                 | Print the current version of NCM                                    |
+| `a, add`                                         | Choose a starter config to download                                 |
+| `a, add <name>`                                  | Download a starter config by name                                   |
 | `a, add <config>`                                | Add a config directory to NCM                                       |
 | `a, add <url>`                                   | Clone a config repository and add it to NCM                       |
 | `u, use`                                         | Choose a config to launch neovim with                               |
@@ -36,21 +38,19 @@ There are several option available with NCM:
 | `uninstall`                                      | Remove all installed configs                                        |
 
 
-## Popular Configs
+## Built-in starter configs
 
-- LazyVim
+Run `ncm add` to choose AstroNvim, LazyVim, or NvChad, or install directly by name.
+
 ```
-ncm add https://github.com/LazyVim/starter
+ncm add AstroNvim
+ncm add LazyVim
+ncm add NvChad
 ```
-- NvChad
-```
-ncm add https://github.com/NvChad/starter
-```
-- AstroNvim
-```
-ncm add https://github.com/AstroNvim/template
-```
-- CosmicNvim
+
+Downloading a starter requires Git. Use the same name to launch it, for example
+`ncm use LazyVim`. You can also add other configs by repository URL.
+
 ```
 ncm add https://github.com/CosmicNvim/CosmicNvim
 ```

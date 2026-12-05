@@ -20,6 +20,13 @@ readonly NCM_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/ncm"
 # readonly LAST_USED_CONFIG="$NCM_DIR/recent"
 readonly INSTALLED_CONFIGS_DB="$NCM_DIR/configlist"
 
+# Catalog rows contain a lowercase alias, the install name, and the starter repository.
+readonly -a CONFIG_CATALOG=(
+    $'astronvim\tAstroNvim\thttps://github.com/AstroNvim/template'
+    $'lazyvim\tLazyVim\thttps://github.com/LazyVim/starter'
+    $'nvchad\tNvChad\thttps://github.com/NvChad/starter'
+)
+
 readonly BLUE="\033[1;34m"
 readonly GREEN="\033[1;32m"
 readonly RED="\e[1;31m"
@@ -54,7 +61,7 @@ display_help() {
 COMMANDS:
     h, help     Show this help message
     v, version  Print current ncm version
-    a, add      Add new config (dir or url)
+    a, add      Pick a starter or add a config by name, dir, or URL
     u, use      Start neovim with a config
     d, del      Delete config
     l, list     List installed configs
@@ -80,41 +87,69 @@ is_url() {
 }
 
 add_config() {
-    [[ -z $1 ]] && error "No config given"
+    local source="$1"
+    local confname catalog_alias catalog_name catalog_url
+    local from_catalog=false
 
-    if ! is_url "$1" && [[ ! -d "$1" ]]; then
-        error "$1 isn't a url or a directory"
+    if [[ -z $source ]]; then
+        local selection
+        selection=$(printf '%s\n' "${CONFIG_CATALOG[@]}" |
+            fzf --delimiter=$'\t' --with-nth=2 --prompt='Add: ' \
+                --height=25% --layout=reverse --border) || return 0
+        IFS=$'\t' read -r catalog_alias confname source <<< "$selection"
+        from_catalog=true
+    # Preserve the directory form even if its name matches a catalog ID.
+    elif [[ ! -d $source ]]; then
+        while IFS=$'\t' read -r catalog_alias catalog_name catalog_url; do
+            if [[ $source == "$catalog_alias" || $source == "$catalog_name" ]]; then
+                confname=$catalog_name
+                source=$catalog_url
+                from_catalog=true
+                break
+            fi
+        done < <(printf '%s\n' "${CONFIG_CATALOG[@]}")
     fi
 
-    local confname
-    if is_url "$1"; then
-        # https://github.com/LazyVim/starter -> LazyVim
-        confname=$(echo "$1" | sed -E 's|https?://[^/]+/([^/]+).*|\1|')
-    elif [[ -d "$1" ]]; then
-        confname=$(basename "$1")
+    if [[ $from_catalog == false ]]; then
+        if is_url "$source"; then
+            # https://github.com/LazyVim/starter -> LazyVim
+            confname=$(echo "$source" | sed -E 's|https?://[^/]+/([^/]+).*|\1|')
+        elif [[ -d $source ]]; then
+            confname=$(basename "$source")
+        else
+            error "Unknown catalog config, URL, or directory: $source"
+        fi
     fi
 
-    if grep -qx "$confname" "$INSTALLED_CONFIGS_DB"; then
+    if grep -Fqx -- "$confname" "$INSTALLED_CONFIGS_DB"; then
         error "Config $confname is already in the database"
     fi
 
+    local destination="$CONFIG_DIR/$confname"
+    if [[ $from_catalog == true && ( -e $destination || -L $destination ) ]]; then
+        error "Config path already exists: $destination"
+    fi
+
     # config needs to be in $CONFIG_DIR for $NVIM_APPNAME to work
-    if [[ ! -d "$CONFIG_DIR/$confname" ]]; then
-        echo -n "Installing $1 ...   "
-        if is_url "$1"; then
-            if git clone --depth 1 "$1" "$CONFIG_DIR/$confname" &> /dev/null; then
+    if [[ $from_catalog == true || ! -d $destination ]]; then
+        echo -n "Installing $source ...   "
+        if is_url "$source"; then
+            if git clone --depth 1 -- "$source" "$destination" &> /dev/null; then
                 confirm "Done"
             else
-                echo -e "\e[1A\e[K❌ Failed to clone $1"
+                echo -e "\e[1A\e[K❌ Failed to clone $source"
                 exit 1
             fi
-        elif [[ -d "$1" ]]; then
-            cp -r "$1" "$CONFIG_DIR/$confname" && confirm "✅ Done"
+        else
+            cp -r -- "$source" "$destination" ||
+                error "Failed to copy $source"
+            confirm "✅ Done"
         fi
     fi
 
     echo -n "Adding $confname to the database...      "
-    echo "$confname" >> "$INSTALLED_CONFIGS_DB"
+    printf '%s\n' "$confname" >> "$INSTALLED_CONFIGS_DB" ||
+        error "Failed to register $confname"
     confirm "Done"
 }
 
@@ -199,7 +234,7 @@ use_or_delete_config() {
 
     local chosen_config
     # if I trust my checks in add_config the second condition is not needed
-    if [[ -n $1 ]] && [[ -d ~/.config/$1 ]]; then
+    if [[ -n $1 ]] && [[ -d "$CONFIG_DIR/$1" ]]; then
         chosen_config="$1"
     else
         chosen_config=$(
@@ -238,7 +273,7 @@ update_installed_configs() {
     # || part ensures the loop processes the last line,
     # even if it doesn't end with a newline
     while IFS="" read -r config_name || [ -n "$config_name" ]; do
-        local config_path="$HOME/.config/$config_name"
+        local config_path="$CONFIG_DIR/$config_name"
         if git -C "$config_path" rev-parse --is-inside-work-tree &> /dev/null; then
             echo -n -e "${BLUE}Updating $config_name config... ${RESET}"
             git -C "$config_path" pull &> /dev/null
