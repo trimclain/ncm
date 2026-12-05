@@ -18,6 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/trimclain/ncm/main/install.sh | bas
 
 ```
 ncm [OPTION]
+ncm [--] <file>
 ```
 
 There are several option available with NCM:
@@ -37,6 +38,9 @@ There are several option available with NCM:
 | `update`                                         | Update all installed configs (only git repos with remote)           |
 | `uninstall`                                      | Remove all installed configs                                        |
 
+Run `ncm notes.md` to open a file with the last-used config. If that config
+is unavailable, NCM opens the config picker. You can also open a new file.
+Use `ncm -- <file>` for filenames that match a command or start with a dash.
 
 ## Built-in starter configs
 
