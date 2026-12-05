@@ -128,7 +128,7 @@ add_config() {
     fi
 
     local destination="$CONFIG_DIR/$confname"
-    if [[ $from_catalog == true && ( -e $destination || -L $destination ) ]]; then
+    if [[ $from_catalog == true && (-e $destination || -L $destination) ]]; then
         error "Config path already exists: $destination"
     fi
 
